@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 import '../providers/pokemon_provider.dart';
 
 class TeamBuilderScreen extends StatefulWidget {
+  const TeamBuilderScreen({super.key});
+
   @override
-  _TeamBuilderScreenState createState() => _TeamBuilderScreenState();
+  State<TeamBuilderScreen> createState() => _TeamBuilderScreenState();
 }
 
 class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
@@ -17,12 +19,7 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
     final provider = Provider.of<PokemonProvider>(context);
     List<Map<String, dynamic>> selectedTeam = provider.userTeam;
 
-    // Filtrer la liste des Pokémon en fonction de la recherche et exclure l'ID 0
-    List<Map<String, dynamic>> filteredPokemonList = provider.pokemonList.where((pokemon) {
-      final name = pokemon["name"]["fr"].toLowerCase();
-      final id = pokemon["pokedex_id"];
-      return name.contains(searchQuery.toLowerCase()) && id != 0;
-    }).toList();
+    final filteredPokemonList = provider.searchPokemon(searchQuery);
 
     return Scaffold(
       backgroundColor: Colors.red[700],
@@ -56,8 +53,10 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
             style: TextStyle(fontSize: 18, color: Colors.white, fontWeight: FontWeight.bold),
           ),
           Expanded(
-            child: filteredPokemonList.isEmpty
+            child: provider.pokemonList.isEmpty
                 ? Center(child: CircularProgressIndicator())
+                : filteredPokemonList.isEmpty
+                ? Center(child: Text("Aucun Pokémon trouvé", style: TextStyle(color: Colors.white)))
                 : GridView.builder(
               padding: EdgeInsets.all(10),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -67,16 +66,14 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
               itemCount: filteredPokemonList.length,
               itemBuilder: (context, index) {
                 final pokemon = filteredPokemonList[index];
-                bool isSelected = selectedTeam.any((teamPokemon) => teamPokemon["pokedex_id"] == pokemon["pokedex_id"]);
+                final isSelected = selectedTeam.contains(pokemon);
                 return GestureDetector(
                   onTap: () {
-                    setState(() {
-                      if (isSelected) {
-                        provider.removePokemonFromUserTeam(pokemon);
-                      } else if (selectedTeam.length < 6) {
-                        provider.addPokemonToUserTeam(pokemon);
-                      }
-                    });
+                    if (isSelected) {
+                      provider.removePokemonFromUserTeam(pokemon);
+                    } else {
+                      provider.addPokemonToUserTeam(pokemon);
+                    }
                   },
                   child: Card(
                     color: isSelected ? Colors.green[300] : Colors.white,
@@ -100,11 +97,7 @@ class _TeamBuilderScreenState extends State<TeamBuilderScreen> {
                 if (selectedTeam.isNotEmpty)
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: () {
-                        setState(() {
-                          provider.clearUserTeam();
-                        });
-                      },
+                      onPressed: provider.clearUserTeam,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: Colors.red[900],

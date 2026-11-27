@@ -1,66 +1,46 @@
 import 'dart:convert';
 import 'dart:math';
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:provider/provider.dart';
-import 'auth_providers.dart';
+import 'package:flutter/foundation.dart';
 import '../services/database_helper.dart';
-
+import '../services/pokemon_service.dart';
 
 class PokemonProvider with ChangeNotifier {
   List<Map<String, dynamic>> _pokemonList = [];
-  Map<String, dynamic>? _pokemonDetails;
-  List<Map<String, dynamic>> _randomTeam = [];
-  List<Map<String, dynamic>> _userTeam = [];
-  List<Map<String, dynamic>> _battleHistory = [];
-  int? _currentUserId;
+  final List<Map<String, dynamic>> _randomTeam = [];
+  final List<Map<String, dynamic>> _userTeam = [];
+  final Random _random = Random();
 
-  // Getters
   List<Map<String, dynamic>> get pokemonList => _pokemonList;
-  Map<String, dynamic>? get pokemonDetails => _pokemonDetails;
   List<Map<String, dynamic>> get randomTeam => _randomTeam;
   List<Map<String, dynamic>> get userTeam => _userTeam;
-  List<Map<String, dynamic>> get battleHistory => _battleHistory;
-  int? get currentUserId => _currentUserId;
 
-  // Fetch Pokémon list
+  // Récupère la liste des Pokémon. L'entrée n°0 de l'API (MissingNo.) est
+  // écartée une fois pour toutes ici.
   Future<void> fetchPokemonList() async {
-    final url = "https://tyradex.vercel.app/api/v1/pokemon";
     try {
-      final response = await http.get(Uri.parse(url));
-      if (response.statusCode == 200) {
-        List<dynamic> data = json.decode(response.body);
-        _pokemonList = data.cast<Map<String, dynamic>>();
-        notifyListeners();
-      }
+      final data = await PokemonService.fetchAllPokemon();
+      _pokemonList = data.where((pokemon) => pokemon["pokedex_id"] != 0).toList();
+      notifyListeners();
     } catch (error) {
-      print("Erreur lors de la récupération de la liste des Pokémon: $error");
+      debugPrint("Erreur lors de la récupération de la liste des Pokémon: $error");
     }
   }
 
-  // Fetch Pokémon details
-  Future<void> fetchPokemonDetails(int id) async {
-    final url = "https://tyradex.vercel.app/api/v1/pokemon/$id";
-    try {
-      final response = await http.get(Uri.parse(url));
-      if (response.statusCode == 200) {
-        _pokemonDetails = json.decode(response.body);
-        notifyListeners();
-      } else {
-        _pokemonDetails = null;
-      }
-    } catch (error) {
-      print("Erreur lors de la récupération des détails: $error");
-      _pokemonDetails = null;
-    }
+  /// Pokémon dont le nom français contient [query] (insensible à la casse).
+  List<Map<String, dynamic>> searchPokemon(String query) {
+    if (query.isEmpty) return _pokemonList;
+    final lowerQuery = query.toLowerCase();
+    return _pokemonList
+        .where((pokemon) => (pokemon["name"]["fr"] as String).toLowerCase().contains(lowerQuery))
+        .toList();
   }
 
-  // Générer une équipe aléatoire
-  void generateRandomTeam(List<Map<String, dynamic>> allPokemons) {
+  // Générer une équipe aléatoire de 6 Pokémon distincts
+  void generateRandomTeam() {
+    if (_pokemonList.length < 6) return; // Liste pas encore chargée
     _randomTeam.clear();
-    final random = Random();
     while (_randomTeam.length < 6) {
-      final randomPokemon = allPokemons[random.nextInt(allPokemons.length)];
+      final randomPokemon = _pokemonList[_random.nextInt(_pokemonList.length)];
       if (!_randomTeam.contains(randomPokemon)) {
         _randomTeam.add(randomPokemon);
       }
@@ -85,77 +65,12 @@ class PokemonProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveBattleHistory(BuildContext context, String result) async {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    String username = authProvider.username!;
-
-    final userTeamJson = jsonEncode(_userTeam);
-    final opponentTeamJson = jsonEncode(_randomTeam);
-
-    _battleHistory.add({
-      'username': username,
-      'result': result,
-      'userTeam': _userTeam,
-      'opponentTeam': _randomTeam,
-    });
-    await DatabaseHelper.instance.insertBattle(
+  Future<void> saveBattleHistory(String username, String result) {
+    return DatabaseHelper.instance.insertBattle(
       username,
       result,
-      userTeamJson,
-      opponentTeamJson,
+      jsonEncode(_userTeam),
+      jsonEncode(_randomTeam),
     );
-    notifyListeners();
-  }
-
-
-  // Charger l'historique des batailles depuis la base de données
-  Future<void> loadBattleHistory() async {
-    final db = DatabaseHelper.instance;
-    final history = await db.getBattleHistory();
-    _battleHistory = history.map((e) {
-      return {
-        'username': e['username'],
-        'result': e['result'],
-        'userTeam': json.decode(e['user_team']),
-        'opponentTeam': json.decode(e['opponent_team']),
-        'date': e['date'],
-      };
-    }).toList();
-    notifyListeners();
-  }
-
-
-  // Inscription utilisateur
-  Future<bool> registerUser(String username, String password) async {
-    final db = DatabaseHelper.instance;
-    try {
-      await db.insertAccount(username, password);
-      return true;
-    } catch (e) {
-      print("Erreur lors de l'inscription: $e");
-      return false;
-    }
-  }
-
-  // Connexion utilisateur
-  Future<bool> loginUser(String username, String password) async {
-    final db = DatabaseHelper.instance;
-    final user = await db.getUser(username);
-    if (user != null) {
-      _currentUserId = user['id'];
-      await loadBattleHistory();
-      notifyListeners();
-      return true;
-    }
-    print("Login failed: user not found");
-    return false;
-  }
-
-
-  // Déconnexion utilisateur
-  void logoutUser() {
-    _currentUserId = null;
-    _battleHistory.clear();
-    notifyListeners();
   }
 }

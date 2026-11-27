@@ -4,22 +4,22 @@ import '../providers/pokemon_provider.dart';
 import 'pokemon_detail_screen.dart';
 
 class PokemonListScreen extends StatefulWidget {
+  const PokemonListScreen({super.key});
+
   @override
-  _PokemonListScreenState createState() => _PokemonListScreenState();
+  State<PokemonListScreen> createState() => _PokemonListScreenState();
 }
 
 class _PokemonListScreenState extends State<PokemonListScreen> {
-  int? hoveredPokemonId;
+  // La liste de l'API contient déjà toutes les infos affichées dans le détail :
+  // inutile de refaire une requête réseau à chaque survol.
+  Map<String, dynamic>? hoveredPokemon;
   String searchQuery = "";
 
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<PokemonProvider>(context);
-    final pokemonList = provider.pokemonList.where((pokemon) {
-      final name = pokemon["name"]["fr"].toLowerCase();
-      final id = pokemon["pokedex_id"];
-      return name.contains(searchQuery.toLowerCase()) && id != 0;
-    }).toList();
+    final pokemonList = provider.searchPokemon(searchQuery);
 
     return Scaffold(
       backgroundColor: Colors.red[700],
@@ -53,8 +53,10 @@ class _PokemonListScreenState extends State<PokemonListScreen> {
               children: [
                 Expanded(
                   flex: 2,
-                  child: pokemonList.isEmpty
+                  child: provider.pokemonList.isEmpty
                       ? Center(child: CircularProgressIndicator())
+                      : pokemonList.isEmpty
+                      ? Center(child: Text("Aucun Pokémon trouvé", style: TextStyle(color: Colors.white)))
                       : ListView.builder(
                     itemCount: pokemonList.length,
                     itemBuilder: (context, index) {
@@ -63,16 +65,13 @@ class _PokemonListScreenState extends State<PokemonListScreen> {
                       return MouseRegion(
                         onEnter: (_) {
                           setState(() {
-                            hoveredPokemonId = pokemon["pokedex_id"];
-                            provider.fetchPokemonDetails(pokemon["pokedex_id"]);
+                            hoveredPokemon = pokemon;
                           });
                         },
                         child: ListTile(
                           leading: Image.network(pokemon["sprites"]["regular"], width: 50),
                           title: Text(pokemon["name"]["fr"], style: TextStyle(color: Colors.grey[100])),
-                          tileColor: hoveredPokemonId == pokemon["pokedex_id"]
-                              ? Colors.red[300]
-                              : Colors.transparent,
+                          tileColor: hoveredPokemon == pokemon ? Colors.red[300] : Colors.transparent,
                         ),
                       );
                     },
@@ -80,7 +79,7 @@ class _PokemonListScreenState extends State<PokemonListScreen> {
                 ),
                 Expanded(
                   flex: 3,
-                  child: hoveredPokemonId == null
+                  child: hoveredPokemon == null
                       ? Center(
                     child: Text(
                       "Survolez un Pokémon pour voir ses détails",
@@ -89,7 +88,7 @@ class _PokemonListScreenState extends State<PokemonListScreen> {
                   )
                       : Container(
                     color: Colors.grey[100],
-                    child: PokemonDetailScreen(),
+                    child: PokemonDetailScreen(pokemon: hoveredPokemon!),
                   ),
                 ),
               ],

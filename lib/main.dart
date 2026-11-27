@@ -10,60 +10,59 @@ import 'screens/combat_history_screen.dart';
 import 'services/database_helper.dart';
 import 'screens/login_screen.dart';
 import 'screens/signup_screen.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  print("loading database");
   await DatabaseHelper.instance.init();
-  print("database loaded");
 
   final authProvider = AuthProvider();
   await authProvider.init();
 
-  final pokemonProvider = PokemonProvider();
-  pokemonProvider.fetchPokemonList();
+  // Chargement de la liste en arrière-plan : l'accueil s'affiche sans attendre
+  final pokemonProvider = PokemonProvider()..fetchPokemonList();
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (context) => pokemonProvider),
-        ChangeNotifierProvider(create: (context) => authProvider),
+        ChangeNotifierProvider.value(value: pokemonProvider),
+        ChangeNotifierProvider.value(value: authProvider),
       ],
-      child: MyApp(),
+      child: const MyApp(),
     ),
   );
 }
 
 
 class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
   @override
   Widget build(BuildContext context) {
-    return Consumer<AuthProvider>(
-      builder: (context, authProvider, child) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          title: 'Pokémon App',
-          theme: ThemeData(
-            primarySwatch: Colors.red,
-          ),
-          initialRoute: '/',
-          routes: {
-            '/': (context) => HomeScreen(),
-            '/login': (context) => LoginScreen(),
-            '/signup': (context) => SignupScreen(),
-          },
-        );
+    // Pas besoin d'écouter AuthProvider ici : HomeScreen s'en charge.
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Pokémon App',
+      theme: ThemeData(
+        primarySwatch: Colors.red,
+      ),
+      initialRoute: '/',
+      routes: {
+        '/': (context) => const HomeScreen(),
+        '/login': (context) => const LoginScreen(),
+        '/signup': (context) => const SignupScreen(),
       },
     );
   }
 }
 
 class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
+
   @override
   Widget build(BuildContext context) {
-    double screenHeight = MediaQuery.of(context).size.height;
-    double screenWidth = MediaQuery.of(context).size.width;
+    final screenSize = MediaQuery.sizeOf(context);
+    final screenHeight = screenSize.height;
+    final screenWidth = screenSize.width;
 
     int crossAxisCount = screenWidth > 580 ? 6 : 3;
     double maxWidth = screenWidth > 580 ? 750 : 400;
@@ -84,7 +83,7 @@ class HomeScreen extends StatelessWidget {
             icon: Icon(Icons.login, color: Colors.white), // Icône en blanc
             label: Text('Connexion', style: TextStyle(color: Colors.white, fontSize: 20)),
             onPressed: () {
-              Navigator.push(context, MaterialPageRoute(builder: (context) => LoginScreen()));
+              Navigator.pushNamed(context, '/login');
             },
           )
               : TextButton.icon(
@@ -96,7 +95,8 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-    body: Padding(
+      // Défilement pour éviter le débordement sur les petits écrans
+      body: SingleChildScrollView(
         padding: EdgeInsets.symmetric(vertical: screenHeight * 0.04),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.start,
@@ -104,7 +104,7 @@ class HomeScreen extends StatelessWidget {
             Center(
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 24),
-                child: Container(
+                child: SizedBox(
                   width: 700,
                   child: Image.asset(
                     'assets/pokemon.png',
@@ -119,28 +119,28 @@ class HomeScreen extends StatelessWidget {
             HomeButton(
               text: "📖 Consulter le Pokédex",
               onPressed: () {
-                Navigator.push(context, MaterialPageRoute(builder: (context) => PokemonListScreen()));
+                Navigator.push(context, MaterialPageRoute(builder: (context) => const PokemonListScreen()));
               },
             ),
             HomeButton(
               text: "🎯 Composer mon équipe",
               onPressed: () {
-                Navigator.push(context, MaterialPageRoute(builder: (context) => TeamBuilderScreen()));
+                Navigator.push(context, MaterialPageRoute(builder: (context) => const TeamBuilderScreen()));
               },
             ),
             HomeButton(
               text: "🎲 Générer une équipe aléatoire",
               onPressed: () {
-                Navigator.push(context, MaterialPageRoute(builder: (context) => RandomTeamScreen()));
+                Navigator.push(context, MaterialPageRoute(builder: (context) => const RandomTeamScreen()));
               },
             ),
             HomeButton(
               text: "📁 Historique des combats",
               onPressed: () {
                 if (authProvider.username == null) {
-                  Navigator.push(context, MaterialPageRoute(builder: (context) => LoginScreen()));
+                  Navigator.pushNamed(context, '/login');
                 } else {
-                  Navigator.push(context, MaterialPageRoute(builder: (context) => CombatHistoryScreen()));
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => const CombatHistoryScreen()));
                 }
               },
             ),
@@ -150,7 +150,7 @@ class HomeScreen extends StatelessWidget {
                 if (authProvider.username == null) {
                   Navigator.pushNamed(context, "/login");
                 } else {
-                  Navigator.push(context, MaterialPageRoute(builder: (context) => BattleScreen()));
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => const BattleScreen()));
                 }
               },
             ),
@@ -200,7 +200,7 @@ class HomeButton extends StatelessWidget {
   final String text;
   final VoidCallback onPressed;
 
-  const HomeButton({Key? key, required this.text, required this.onPressed}) : super(key: key);
+  const HomeButton({super.key, required this.text, required this.onPressed});
 
   @override
   Widget build(BuildContext context) {

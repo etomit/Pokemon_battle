@@ -1,13 +1,14 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_providers.dart';
-import '../providers/pokemon_provider.dart';
 import '../services/database_helper.dart';
-import 'dart:convert';
 
 class CombatHistoryScreen extends StatefulWidget {
+  const CombatHistoryScreen({super.key});
+
   @override
-  _CombatHistoryScreenState createState() => _CombatHistoryScreenState();
+  State<CombatHistoryScreen> createState() => _CombatHistoryScreenState();
 }
 
 class _CombatHistoryScreenState extends State<CombatHistoryScreen> {
@@ -20,18 +21,25 @@ class _CombatHistoryScreenState extends State<CombatHistoryScreen> {
   }
 
   Future<void> _loadBattleHistory() async {
-    final db = DatabaseHelper.instance;
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    if (authProvider.username == null) return;
+    final username = Provider.of<AuthProvider>(context, listen: false).username;
+    if (username == null) return;
 
-    final history = await db.getBattleHistory();
+    final history = await DatabaseHelper.instance.getBattleHistory(username);
+    if (!mounted) return;
 
     setState(() {
-      battleHistory = history.where((combat) => combat['username'] == authProvider.username).toList();
+      // Les équipes sont décodées une seule fois ici plutôt qu'à chaque build
+      battleHistory = history.map((combat) => {
+        ...combat,
+        'user_team': _decodeTeam(combat['user_team']),
+        'opponent_team': _decodeTeam(combat['opponent_team']),
+      }).toList();
     });
   }
 
-
+  static List<dynamic> _decodeTeam(String? teamJson) {
+    return (teamJson == null || teamJson.isEmpty) ? [] : json.decode(teamJson);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +58,7 @@ class _CombatHistoryScreenState extends State<CombatHistoryScreen> {
         ),
       )
           : Center(
-        child: Container(
+        child: SizedBox(
           width: MediaQuery.of(context).size.width * 0.9,
           child: ListView.builder(
             itemCount: battleHistory.length,
@@ -113,8 +121,7 @@ class _CombatHistoryScreenState extends State<CombatHistoryScreen> {
     );
   }
 
-  Widget _buildPokemonTeam(String teamJson) {
-    List<dynamic> team = teamJson.isNotEmpty ? List<Map<String, dynamic>>.from(json.decode(teamJson)) : [];
+  Widget _buildPokemonTeam(List<dynamic> team) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
